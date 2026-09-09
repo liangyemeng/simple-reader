@@ -9,6 +9,12 @@ release/
 *.log
 npm-debug.log*
 
+# 本地冒烟/自动化测试临时产物（userData、bundle）
+.tmp/
+
+# 由 scripts/gen-sample-epub.mjs 生成的测试书
+scripts/sample.epub
+
 # 系统 / 编辑器
 .DS_Store
 Thumbs.db

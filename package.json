@@ -19,7 +19,10 @@
     "typecheck": "npm run typecheck:node && npm run typecheck:web"
   },
   "dependencies": {
-    "@electron-toolkit/utils": "^4.0.0"
+    "@electron-toolkit/utils": "^4.0.0",
+    "epubjs": "^0.3.93",
+    "fast-xml-parser": "^5.11.1",
+    "jszip": "^3.10.2"
   },
   "devDependencies": {
     "@electron-toolkit/tsconfig": "^2.0.0",

@@ -1,8 +1,14 @@
 import { app, shell, BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
-import { registerIpcHandlers } from './ipc'
-import { ensureLibraryDir } from './library'
+import { installPagingKeyIntercept, registerIpcHandlers } from './ipc'
+import { ensureLibraryDirs } from './library'
+import { ensureStoreDirs } from './store'
+
+// 允许把数据目录指到别处（自动化测试用，正常启动无需设置）
+if (process.env['SIMPLEREADER_USERDATA']) {
+  app.setPath('userData', process.env['SIMPLEREADER_USERDATA'])
+}
 
 let mainWindow: BrowserWindow | null = null
 
@@ -30,6 +36,9 @@ function createWindow(): BrowserWindow {
     win.show()
   })
 
+  // epub.js 正文在 iframe 里，键盘翻页改由主进程输入管线拦截转发（见 ipc.ts）
+  installPagingKeyIntercept(win)
+
   // 外部链接一律交给系统浏览器打开，不在应用内新开窗口
   win.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
@@ -50,8 +59,9 @@ app.whenReady().then(async () => {
   // Windows 通知/任务栏归属
   electronApp.setAppUserModelId('com.simplereader.app')
 
-  // 骨架 stub：启动即确认书库目录存在
-  await ensureLibraryDir()
+  // 确保数据目录（书库 + 设置 JSON）就绪
+  await ensureStoreDirs()
+  await ensureLibraryDirs()
 
   // 注册 IPC
   registerIpcHandlers(() => mainWindow)

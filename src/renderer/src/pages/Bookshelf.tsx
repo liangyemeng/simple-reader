@@ -1,33 +1,49 @@
-import { useState } from 'react'
-import type { OpenBookFile } from '../../../shared/types'
+import { useEffect, useState } from 'react'
+import type { BookListItem } from '../../../shared/types'
+import BookCard from '../components/BookCard'
 
 interface BookshelfProps {
-  /** 进入阅读器占位页（骨架演示用） */
-  onOpenBook: () => void
-}
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
+  /** 打开某本书进入阅读 */
+  onOpen: (book: BookListItem) => void
 }
 
 /**
- * 书架页（骨架占位）。
- * 本轮目标：点「导入书籍」走通 渲染→preload→主进程→系统对话框 全链路，
- * 并把返回的文件信息展示出来作验证。真实导入/书架数据在 MVP 阶段实现。
+ * 书架：网格展示已导入书籍（封面/书名/作者/进度），支持导入与删除。
  */
-export default function Bookshelf({ onOpenBook }: BookshelfProps): React.JSX.Element {
-  const [picked, setPicked] = useState<OpenBookFile | null>(null)
+export default function Bookshelf({ onOpen }: BookshelfProps): React.JSX.Element {
+  const [books, setBooks] = useState<BookListItem[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
+
+  async function refresh(): Promise<void> {
+    try {
+      const list = await window.api.listBooks()
+      setBooks(list)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+      setBooks([])
+    }
+  }
+
+  useEffect(() => {
+    void refresh()
+  }, [])
+
+  function showToast(msg: string): void {
+    setToast(msg)
+    window.setTimeout(() => setToast(null), 2600)
+  }
 
   async function handleImport(): Promise<void> {
     setBusy(true)
     setError(null)
     try {
-      const file = await window.api.openBookDialog()
-      if (file) setPicked(file)
+      const result = await window.api.importBook()
+      if (result) {
+        showToast(`已导入《${result.book.title}》`)
+        await refresh()
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -35,56 +51,65 @@ export default function Bookshelf({ onOpenBook }: BookshelfProps): React.JSX.Ele
     }
   }
 
+  async function handleDelete(book: BookListItem): Promise<void> {
+    const ok = window.confirm(`确定从书库删除《${book.title}》吗？\n书籍文件与阅读进度将一并移除。`)
+    if (!ok) return
+    try {
+      await window.api.deleteBook(book.id)
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  const isLoading = books === null
+
   return (
-    <section className="page">
-      {picked ? (
-        <div className="shelf">
-          <div className="notice success">
-            <strong>✅ IPC 全链路已打通</strong>
-            <p>主进程读到了你选择的文件（骨架阶段仅验证，尚未真正导入书库）。</p>
-          </div>
+    <div className="page shelf-page">
+      <header className="topbar">
+        <span className="app-logo" aria-hidden>
+          📖
+        </span>
+        <h1 className="app-title">书架</h1>
+        <span className="topbar-count">{books ? `${books.length} 本` : ''}</span>
+        <button className="btn primary topbar-import" onClick={handleImport} disabled={busy}>
+          {busy ? '导入中…' : '＋ 导入书籍'}
+        </button>
+      </header>
 
-          <div className="book-card">
-            <div className="book-cover placeholder" aria-hidden>
-              📕
-            </div>
-            <div className="book-info">
-              <h3 className="book-title">{picked.name}</h3>
-              <dl className="book-meta">
-                <div>
-                  <dt>路径</dt>
-                  <dd title={picked.path}>{picked.path}</dd>
-                </div>
-                <div>
-                  <dt>大小</dt>
-                  <dd>{formatSize(picked.size)}</dd>
-                </div>
-              </dl>
-            </div>
-          </div>
+      {toast && <div className="toast">{toast}</div>}
 
-          <div className="actions">
+      <div className="shelf-body">
+        {isLoading ? (
+          <div className="empty-state">
+            <p className="muted">正在加载书库…</p>
+          </div>
+        ) : books.length === 0 ? (
+          <div className="empty-state">
+            <div className="empty-icon" aria-hidden>
+              📚
+            </div>
+            <h2>书架还是空的</h2>
+            <p>点击右上角「导入书籍」，或直接把 .epub 拖进窗口即可导入。</p>
             <button className="btn primary" onClick={handleImport} disabled={busy}>
-              {busy ? '请稍候…' : '再导入一本'}
-            </button>
-            <button className="btn" onClick={onOpenBook}>
-              打开阅读器（占位）
+              {busy ? '导入中…' : '＋ 导入第一本书'}
             </button>
           </div>
-        </div>
-      ) : (
-        <div className="empty-state">
-          <div className="empty-icon" aria-hidden>
-            📚
+        ) : (
+          <div className="shelf-grid">
+            {books.map((book) => (
+              <BookCard
+                key={book.id}
+                book={book}
+                onOpen={() => onOpen(book)}
+                onDelete={() => void handleDelete(book)}
+              />
+            ))}
           </div>
-          <h2>书架还是空的</h2>
-          <p>导入你的第一本 EPUB 电子书，之后会在这里展示封面与书名。</p>
-          <button className="btn primary" onClick={handleImport} disabled={busy}>
-            {busy ? '请稍候…' : '＋ 导入书籍'}
-          </button>
-          {error && <p className="error">{error}</p>}
-        </div>
-      )}
-    </section>
+        )}
+
+        {error && <p className="error shelf-error">{error}</p>}
+      </div>
+    </div>
   )
 }
