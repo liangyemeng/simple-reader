@@ -1,0 +1,246 @@
+:root {
+  --bg: #f5f3ee;
+  --panel: #ffffff;
+  --ink: #2b2b2b;
+  --muted: #8a8578;
+  --accent: #5b7c5e;
+  --accent-ink: #ffffff;
+  --line: #e6e2d8;
+  --success-bg: #eef6ee;
+  --success-line: #cfe5cf;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family:
+    'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ---- 应用外壳 ---- */
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+  user-select: none;
+}
+
+.app-logo {
+  font-size: 20px;
+}
+
+.app-title {
+  font-size: 16px;
+  font-weight: 600;
+  margin: 0;
+}
+
+.app-stage {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.app-body {
+  flex: 1;
+  overflow: auto;
+  padding: 28px 32px;
+}
+
+.page {
+  height: 100%;
+}
+
+/* ---- 空状态 / 占位 ---- */
+.empty-state,
+.reader-placeholder {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+}
+
+.empty-icon {
+  font-size: 64px;
+  line-height: 1;
+  margin-bottom: 8px;
+}
+
+.empty-state h2,
+.reader-placeholder h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.empty-state p,
+.reader-placeholder p {
+  margin: 0 0 14px;
+  color: var(--muted);
+  font-size: 14px;
+  max-width: 420px;
+}
+
+/* ---- 按钮 ---- */
+.btn {
+  appearance: none;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 14px;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.btn:hover {
+  border-color: var(--accent);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.btn.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.btn.primary:hover {
+  filter: brightness(1.06);
+}
+
+.btn.back {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.reader-placeholder {
+  position: relative;
+}
+
+.chip {
+  font-size: 12px;
+  color: var(--accent);
+  background: var(--success-bg);
+  border: 1px solid var(--success-line);
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 18px;
+}
+
+/* ---- 提示 / 错误 ---- */
+.notice {
+  border-radius: 10px;
+  padding: 12px 16px;
+  font-size: 13px;
+  margin-bottom: 16px;
+}
+
+.notice.success {
+  background: var(--success-bg);
+  border: 1px solid var(--success-line);
+  color: #3c5c3f;
+}
+
+.notice p {
+  margin: 4px 0 0;
+}
+
+.error {
+  color: #b3362e;
+  font-size: 13px;
+}
+
+/* ---- 书卡（骨架占位样式）---- */
+.book-card {
+  display: flex;
+  gap: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  max-width: 520px;
+}
+
+.book-cover.placeholder {
+  width: 96px;
+  height: 132px;
+  border-radius: 8px;
+  background: linear-gradient(145deg, #e9e6dd, #ddd9cd);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 40px;
+  flex-shrink: 0;
+}
+
+.book-info {
+  min-width: 0;
+}
+
+.book-title {
+  margin: 2px 0 10px;
+  font-size: 16px;
+}
+
+.book-meta {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.book-meta > div {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.book-meta dt {
+  flex-shrink: 0;
+}
+
+.book-meta dd {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

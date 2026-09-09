@@ -1,0 +1,77 @@
+import { app, shell, BrowserWindow } from 'electron'
+import { join } from 'node:path'
+import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { registerIpcHandlers } from './ipc'
+import { ensureLibraryDir } from './library'
+
+let mainWindow: BrowserWindow | null = null
+
+function createWindow(): BrowserWindow {
+  const win = new BrowserWindow({
+    width: 1080,
+    height: 760,
+    minWidth: 900,
+    minHeight: 620,
+    show: false,
+    autoHideMenuBar: true,
+    title: '简单阅读器',
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+
+  mainWindow = win
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null
+  })
+
+  win.on('ready-to-show', () => {
+    win.show()
+  })
+
+  // 外部链接一律交给系统浏览器打开，不在应用内新开窗口
+  win.webContents.setWindowOpenHandler((details) => {
+    shell.openExternal(details.url)
+    return { action: 'deny' }
+  })
+
+  // 开发模式加载 dev server（HMR），生产加载本地构建产物
+  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+    win.loadURL(process.env['ELECTRON_RENDERER_URL'])
+  } else {
+    win.loadFile(join(__dirname, '../renderer/index.html'))
+  }
+
+  return win
+}
+
+app.whenReady().then(async () => {
+  // Windows 通知/任务栏归属
+  electronApp.setAppUserModelId('com.simplereader.app')
+
+  // 骨架 stub：启动即确认书库目录存在
+  await ensureLibraryDir()
+
+  // 注册 IPC
+  registerIpcHandlers(() => mainWindow)
+
+  // 开发期 F12 开关 DevTools；生产禁用 Cmd/Ctrl+R 刷新
+  app.on('browser-window-created', (_, window) => {
+    optimizer.watchWindowShortcuts(window)
+  })
+
+  createWindow()
+
+  // macOS：点击 Dock 图标且无窗口时重建
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+  })
+})
+
+// 除 macOS 外，所有窗口关闭即退出
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit()
+  }
+})
