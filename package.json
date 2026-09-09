@@ -1,7 +1,8 @@
 {
   "name": "simple-reader",
+  "productName": "简易阅读器",
   "version": "0.1.0",
-  "description": "简单阅读器 —— 本地导入并阅读 EPUB 电子书的桌面应用（Electron + React + TypeScript）",
+  "description": "简易阅读器 —— 本地导入并阅读 EPUB 电子书的桌面应用（Electron + React + TypeScript）",
   "main": "./out/main/index.js",
   "private": true,
   "author": {

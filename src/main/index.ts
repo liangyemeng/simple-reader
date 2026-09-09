@@ -20,7 +20,7 @@ function createWindow(): BrowserWindow {
     minHeight: 620,
     show: false,
     autoHideMenuBar: true,
-    title: '简单阅读器',
+    title: '简易阅读器',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
       sandbox: false

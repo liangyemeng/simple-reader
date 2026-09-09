@@ -1,4 +1,4 @@
-# 简单阅读器 Simple Reader
+# 简易阅读器 Simple Reader
 
 一个**简单、专注、本地优先**的桌面 EPUB 电子书阅读器。
 
