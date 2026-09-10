@@ -23,7 +23,11 @@ function createWindow(): BrowserWindow {
     title: '简易阅读器',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: false,
+      // 关掉后台节流：epub.js 的渲染队列是用 requestAnimationFrame 驱动的
+      // （见其 utils/queue.js），窗口一旦被遮挡/最小化，Chromium 会暂停 rAF，
+      // 渲染队列就永久停住 —— 表现为打开书永远停在「正在打开…」，且翻页也失效。
+      backgroundThrottling: false
     }
   })
 

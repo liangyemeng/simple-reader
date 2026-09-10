@@ -3,8 +3,12 @@ import { stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { IPC } from '../shared/ipc'
 import type {
-  BookProgress,
+  BookAnnotation,
+  BookBookmark,
   BookListItem,
+  BookMeta,
+  BookNotes,
+  BookProgress,
   ImportResult,
   ReaderSettings
 } from '../shared/types'
@@ -14,9 +18,27 @@ import {
   importBook,
   listLibraryItems,
   readBookBytes,
-  saveBookProgress
+  renameBook,
+  saveBookProgress,
+  setBookFinished
 } from './library'
+import {
+  addAnnotation,
+  addBookmark,
+  readNotes,
+  removeAnnotation,
+  removeBookmark,
+  updateAnnotation
+} from './notes'
 import { readSettings, updateSettings } from './store'
+import {
+  cleanAnnotationInput,
+  cleanAnnotationPatch,
+  cleanBookmarkInput,
+  cleanBookMetaPatch,
+  isValidBookId,
+  isValidNoteId
+} from './validate'
 
 /**
  * 弹原生文件对话框选择一本 EPUB，取消返回 null。
@@ -35,11 +57,6 @@ async function pickBookFile(win: BrowserWindow): Promise<string | null> {
 /** Buffer → 干净的 ArrayBuffer（结构化克隆传给渲染进程） */
 function toArrayBuffer(buf: Buffer): ArrayBuffer {
   return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer
-}
-
-function isValidBookId(id: unknown): id is string {
-  // uuid 形态，防路径穿越
-  return typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id)
 }
 
 // 阅读器是否在前台：进入阅读页时由渲染进程置 true（用于翻页键拦截）
@@ -141,4 +158,84 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     }
     return updateSettings(safe)
   })
+
+  // ---------------- 书签 / 划线笔记 ----------------
+
+  ipcMain.handle(IPC.listNotes, async (_event, bookId: string): Promise<BookNotes> => {
+    if (!isValidBookId(bookId)) return { version: 1, bookmarks: [], annotations: [] }
+    return readNotes(bookId)
+  })
+
+  ipcMain.handle(
+    IPC.addBookmark,
+    async (_event, bookId: string, input: unknown): Promise<BookBookmark | null> => {
+      if (!isValidBookId(bookId)) return null
+      const clean = cleanBookmarkInput(input)
+      if (!clean) return null
+      return addBookmark(bookId, clean)
+    }
+  )
+
+  ipcMain.handle(
+    IPC.removeBookmark,
+    async (_event, bookId: string, bookmarkId: string): Promise<void> => {
+      if (!isValidBookId(bookId) || !isValidNoteId(bookmarkId)) return
+      await removeBookmark(bookId, bookmarkId)
+    }
+  )
+
+  ipcMain.handle(
+    IPC.addAnnotation,
+    async (_event, bookId: string, input: unknown): Promise<BookAnnotation | null> => {
+      if (!isValidBookId(bookId)) return null
+      const clean = cleanAnnotationInput(input)
+      if (!clean) return null
+      return addAnnotation(bookId, clean)
+    }
+  )
+
+  ipcMain.handle(
+    IPC.updateAnnotation,
+    async (
+      _event,
+      bookId: string,
+      annotationId: string,
+      patch: unknown
+    ): Promise<BookAnnotation | null> => {
+      if (!isValidBookId(bookId) || !isValidNoteId(annotationId)) return null
+      const clean = cleanAnnotationPatch(patch)
+      if (!clean) return null
+      return updateAnnotation(bookId, annotationId, clean)
+    }
+  )
+
+  ipcMain.handle(
+    IPC.removeAnnotation,
+    async (_event, bookId: string, annotationId: string): Promise<void> => {
+      if (!isValidBookId(bookId) || !isValidNoteId(annotationId)) return
+      await removeAnnotation(bookId, annotationId)
+    }
+  )
+
+  // ---------------- 书架：改名 / 标记已读 ----------------
+
+  ipcMain.handle(
+    IPC.renameBook,
+    async (_event, bookId: string, patch: unknown): Promise<BookMeta | null> => {
+      if (!isValidBookId(bookId)) return null
+      const clean = cleanBookMetaPatch(patch)
+      if (!clean) return null
+      return renameBook(bookId, clean)
+    }
+  )
+
+  ipcMain.handle(
+    IPC.setBookFinished,
+    async (_event, bookId: string, finished: unknown): Promise<void> => {
+      if (!isValidBookId(bookId)) return
+      if (finished === true || finished === false || finished === null) {
+        await setBookFinished(bookId, finished)
+      }
+    }
+  )
 }

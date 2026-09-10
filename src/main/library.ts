@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { app } from 'electron'
-import type { BookListItem, BookMeta, BookProgress } from '../shared/types'
+import type { BookListItem, BookMeta, BookMetaPatch, BookProgress } from '../shared/types'
 import { parseEpub } from './metadata'
 import { getLibrarySnapshot, mutateLibrary } from './store'
 
@@ -93,6 +93,44 @@ export async function deleteBook(bookId: string): Promise<void> {
   await mutateLibrary((lib) => {
     lib.books = lib.books.filter((b) => b.id !== bookId)
     delete lib.progress[bookId]
+  })
+}
+
+/** 修改书名/作者（只动 library.json，不碰 EPUB 文件本身） */
+export async function renameBook(
+  bookId: string,
+  patch: BookMetaPatch
+): Promise<BookMeta | null> {
+  return mutateLibrary((lib) => {
+    const book = lib.books.find((b) => b.id === bookId)
+    if (!book) return null
+    if (patch.title !== undefined) book.title = patch.title
+    if (patch.author !== undefined) book.author = patch.author
+    return { ...book }
+  })
+}
+
+/**
+ * 手动标记已读/未读。
+ * finished=true  → 置 finished 并记 finishedAt
+ * finished=false → 置 finished=false（表示「用户说还没读完」，优先于进度判定）
+ * finished=null  → 清除字段，回到按进度自动判定
+ */
+export async function setBookFinished(
+  bookId: string,
+  finished: boolean | null
+): Promise<void> {
+  await mutateLibrary((lib) => {
+    const book = lib.books.find((b) => b.id === bookId)
+    if (!book) return
+    if (finished === null) {
+      delete book.finished
+      delete book.finishedAt
+      return
+    }
+    book.finished = finished
+    if (finished) book.finishedAt = Date.now()
+    else delete book.finishedAt
   })
 }
 

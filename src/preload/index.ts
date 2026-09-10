@@ -2,8 +2,16 @@ import { contextBridge, ipcRenderer } from 'electron'
 import type { IpcRendererEvent } from 'electron'
 import { IPC } from '../shared/ipc'
 import type {
+  AnnotationInput,
+  AnnotationPatch,
+  BookAnnotation,
+  BookBookmark,
   BookListItem,
+  BookMeta,
+  BookMetaPatch,
+  BookNotes,
   BookProgress,
+  BookmarkInput,
   ImportResult,
   ReaderSettings
 } from '../shared/types'
@@ -39,6 +47,41 @@ const api = {
   /** 更新阅读设置（部分字段） */
   saveSettings: (patch: Partial<ReaderSettings>): Promise<ReaderSettings> =>
     ipcRenderer.invoke(IPC.saveSettings, patch),
+
+  /** 读取某本书的全部书签与划线 */
+  listNotes: (bookId: string): Promise<BookNotes> => ipcRenderer.invoke(IPC.listNotes, bookId),
+
+  /** 新增书签；cfi 非法返回 null */
+  addBookmark: (bookId: string, input: BookmarkInput): Promise<BookBookmark | null> =>
+    ipcRenderer.invoke(IPC.addBookmark, bookId, input),
+
+  /** 删除书签 */
+  removeBookmark: (bookId: string, bookmarkId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC.removeBookmark, bookId, bookmarkId),
+
+  /** 新增划线/高亮；cfi 或原文非法返回 null */
+  addAnnotation: (bookId: string, input: AnnotationInput): Promise<BookAnnotation | null> =>
+    ipcRenderer.invoke(IPC.addAnnotation, bookId, input),
+
+  /** 修改划线的颜色或笔记；找不到返回 null */
+  updateAnnotation: (
+    bookId: string,
+    annotationId: string,
+    patch: AnnotationPatch
+  ): Promise<BookAnnotation | null> =>
+    ipcRenderer.invoke(IPC.updateAnnotation, bookId, annotationId, patch),
+
+  /** 删除划线 */
+  removeAnnotation: (bookId: string, annotationId: string): Promise<void> =>
+    ipcRenderer.invoke(IPC.removeAnnotation, bookId, annotationId),
+
+  /** 修改书名/作者 */
+  renameBook: (bookId: string, patch: BookMetaPatch): Promise<BookMeta | null> =>
+    ipcRenderer.invoke(IPC.renameBook, bookId, patch),
+
+  /** 标记已读/未读；传 null 清除标记回到按进度自动判定 */
+  setBookFinished: (bookId: string, finished: boolean | null): Promise<void> =>
+    ipcRenderer.invoke(IPC.setBookFinished, bookId, finished),
 
   /** 汇报阅读器开/关：开时主进程才把方向键转成翻页指令 */
   setReaderActive: (active: boolean): void => {

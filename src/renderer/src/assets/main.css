@@ -426,24 +426,8 @@ button {
   height: 100%;
 }
 
-/* 点按翻页热区：正文渲染在 epub iframe 内，落在其上的点击不冒泡到外层，
-   故用两侧透明覆盖层接住点击（保留中段给正文选词/点链接）。 */
-.flip-zone {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 30%;
-  z-index: 4;
-  cursor: pointer;
-}
-
-.flip-zone.left {
-  left: 0;
-}
-
-.flip-zone.right {
-  right: 0;
-}
+/* 翻页不再用覆盖层：正文在 iframe 内、点击不冒泡到外层，
+   改为监听 epub.js 转发的 click 事件（Reader.tsx），整页都能选词。 */
 
 .reader-loading {
   position: absolute;
@@ -634,4 +618,437 @@ button {
 .swatch.on {
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* ============ 划线 / 书签 ============ */
+
+/* 高亮层由 epub.js 画在**父文档**（marks-pane 的 svg 挂在 .epub-view 下），
+   所以这里用普通全局选择器就能命中 */
+.reader-host g.sr-hl {
+  cursor: pointer;
+}
+
+/* 选中文字后弹出的操作条：fixed 定位，避开 .reader-stage 的 overflow:hidden */
+.selection-menu {
+  position: fixed;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(30, 30, 34, 0.94);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+  color: #fff;
+  user-select: none;
+  white-space: nowrap;
+}
+
+/* 选区贴近底部时向上翻转（y 已是选区的上沿） */
+.selection-menu.flip {
+  transform: translate(-50%, -100%);
+}
+
+.hl-swatches {
+  display: flex;
+  gap: 6px;
+}
+
+.hl-swatch {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.45);
+  padding: 0;
+  cursor: pointer;
+}
+
+.hl-swatch:hover {
+  border-color: #fff;
+}
+
+.hl-swatch.on {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.75);
+}
+
+.hl-swatch.yellow {
+  background: #ffd54a;
+}
+
+.hl-swatch.green {
+  background: #8fd18a;
+}
+
+.hl-swatch.blue {
+  background: #8ab9f0;
+}
+
+.hl-swatch.pink {
+  background: #f0a0c0;
+}
+
+.hl-swatch.purple {
+  background: #c3a6ef;
+}
+
+.hl-menu-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.hl-menu-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.hl-menu-btn.danger:hover {
+  background: var(--danger);
+}
+
+/* 顶栏笔记按钮上的计数角标 */
+.reader-top-actions .icon-btn {
+  position: relative;
+}
+
+.icon-badge {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* 笔记面板（复用 .reader-panel 的容器样式） */
+.notes-seg {
+  display: flex;
+  gap: 6px;
+  padding: 12px 18px 6px;
+  flex-shrink: 0;
+}
+
+.notes-seg-btn {
+  flex: 1;
+  appearance: none;
+  border: 1px solid var(--chrome-line);
+  background: transparent;
+  color: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  opacity: 0.72;
+}
+
+.notes-seg-btn.on {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 10px 24px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.note-item {
+  display: flex;
+  align-items: flex-start;
+  border-radius: 8px;
+}
+
+.note-item:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.note-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.note-color-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  display: inline-block;
+  margin-bottom: 1px;
+}
+
+.note-color-dot.yellow {
+  background: #ffd54a;
+}
+
+.note-color-dot.green {
+  background: #8fd18a;
+}
+
+.note-color-dot.blue {
+  background: #8ab9f0;
+}
+
+.note-color-dot.pink {
+  background: #f0a0c0;
+}
+
+.note-color-dot.purple {
+  background: #c3a6ef;
+}
+
+.note-color-dot.bookmark {
+  background: var(--accent);
+}
+
+.note-text {
+  font-size: 13px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+.note-note {
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.72;
+  word-break: break-word;
+}
+
+.note-meta {
+  font-size: 11px;
+  opacity: 0.55;
+}
+
+.note-actions {
+  display: flex;
+  padding: 6px 6px 0 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+
+.note-item:hover .note-actions {
+  opacity: 1;
+}
+
+.note-empty {
+  padding: 16px 12px;
+  font-size: 13px;
+  opacity: 0.6;
+}
+
+/* ============ 模态框（阅读器笔记 / 书架改名） ============ */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+}
+
+/* 阅读器里跟随主题（--panel-bg），书架上退回全局浅色变量 */
+.modal-card {
+  width: min(440px, 92vw);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 20px 16px;
+  border-radius: 12px;
+  background: var(--panel-bg, var(--panel, #fff));
+  color: var(--panel-ink, var(--ink, #2b2b2b));
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
+}
+
+.modal-card h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.modal-card .btn {
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  border-color: color-mix(in srgb, currentColor 25%, transparent);
+  color: inherit;
+}
+
+.modal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 13px;
+}
+
+.modal-field input,
+.note-input {
+  border: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  background: transparent;
+  color: inherit;
+}
+
+.modal-field input:focus,
+.note-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.note-input {
+  min-height: 120px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* ============ 书架新增 ============ */
+.shelf-search {
+  margin-left: 14px;
+  width: min(280px, 36vw);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-family: inherit;
+  background: var(--bg);
+  color: inherit;
+}
+
+.shelf-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.shelf-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 12px 20px 0;
+  flex-shrink: 0;
+}
+
+.shelf-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.shelf-tab:hover {
+  background: rgba(127, 127, 127, 0.12);
+}
+
+.shelf-tab.on {
+  background: var(--panel);
+  color: var(--ink);
+  border-color: var(--line);
+  font-weight: 600;
+}
+
+.book-edit {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 12px;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.book-card:hover .book-edit {
+  opacity: 1;
+}
+
+.book-edit:hover {
+  background: var(--accent);
+}
+
+.book-progress-chip.done {
+  background: rgba(91, 124, 94, 0.92);
+}
+
+.progress-line.done .progress-fill {
+  background: #86b186;
+}
+
+.book-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.book-card-foot .book-card-time {
+  margin: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.book-finish-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  padding: 2px 5px;
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.book-finish-btn:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }

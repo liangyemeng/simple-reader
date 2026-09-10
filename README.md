@@ -4,7 +4,7 @@
 
 导入你的 `.epub` 文件，在整洁的书架里挑选书籍，舒舒服服地分页阅读——支持字号/行距调节与夜间模式，翻页即自动记住进度，随时回来继续读。所有数据只存在你本机，不上传、不登录、无广告。
 
-> ✅ **当前进度：MVP 核心已完成并可用** —— 已实现「导入 EPUB → 书架 → 分页阅读（epub.js）→ 阅读设置/主题 → 进度自动续读」的完整闭环。详见 [docs/MVP-规划.md](docs/MVP-规划.md)。
+> ✅ **当前进度：MVP + V1.1 主体已完成并可用** —— 完整闭环「导入 EPUB → 书架 → 分页阅读 → 划线笔记/书签 → 进度自动续读」已跑通。详见 [docs/MVP-规划.md](docs/MVP-规划.md)。
 
 ## ✨ 功能规划（按里程碑）
 
@@ -12,10 +12,19 @@
 |---|---|---|
 | **0 · 骨架** | 桌面壳 + 可运行窗口 + 导入对话框链路打通 | ✅ 已完成 |
 | **1 · MVP 核心** | 导入 → 书架 → EPUB 阅读器 → 阅读设置 → 进度续读 | ✅ 已完成 |
-| **2 · V1.1** | 书签/高亮、搜索、删除/改名、打包安装包 | ⬜ 待开发 |
+| **2 · V1.1** | 书签/高亮笔记、书架搜索/视图、改名与阅读统计 | ✅ 已完成 |
+| | 书内全文搜索、打包安装包 | ⬜ 待开发 |
 | **3 · 扩展** | TXT/PDF 支持、多设备同步、朗读等 | ⬜ 待开发 |
 
-**当前已可用**：本地导入 `.epub`（自动提取封面/标题/作者）、书架封面网格（按最近阅读排序、可删除）、epub.js 分页阅读器（目录导航、←→/翻页键、字号与行距调节、日间/羊皮纸/夜间三种主题）、进度自动记忆与「继续阅读」续读，数据全部保存在本机。
+**当前已可用**：
+
+- **导入与书架**：本地导入 `.epub`（自动提取封面/标题/作者）、封面网格、按最近阅读排序、删除；书目**搜索**（匹配书名/作者，全角半角与空格不敏感）、**全部/在读/已读/最近阅读**四种视图、**修改书名与作者**、手动**标记已读**（也可撤销标记回到按进度自动判定）
+- **阅读器**：epub.js 分页阅读、目录导航、←→/翻页键/点击两侧翻页、字号与行距调节、日间/羊皮纸/夜间三种主题
+- **划线笔记**：选中正文文字即可加高亮（5 色可选）或写笔记；点击已有划线可改色/编辑笔记/删除；侧栏按书中位置统一管理
+- **书签**：一键收藏当前位置（记章节名与正文片段），侧栏可跳转与删除
+- **续读**：翻页即自动记录进度，重开书回到上次位置
+
+所有数据（书籍副本、书签与划线、阅读进度、设置）都保存在本机，不上传、不登录。
 
 ## 🧱 技术栈
 
@@ -52,7 +61,8 @@ npm run dev
 仓库带有两层无 UI 验证，适合改完主进程/阅读器后快速回归：
 
 ```bash
-# ① 主进程冒烟：导入解析 / 封面 / 进度持久化 / 设置读写 / 删除
+# ① 主进程冒烟：导入解析 / 封面 / 进度持久化 / 设置读写 /
+#    书签与划线增删改 / 改名与已读标记 / 入参校验 / 删除
 npx esbuild scripts/smoke.ts --bundle --platform=node --format=cjs --target=node20 --external:electron --outfile=.tmp/smoke.cjs
 SIMPLEREADER_USERDATA=.tmp/smoke-userdata env -u ELECTRON_RUN_AS_NODE ./node_modules/electron/dist/electron.exe .tmp/smoke.cjs --sample scripts/sample.epub
 
@@ -60,15 +70,29 @@ SIMPLEREADER_USERDATA=.tmp/smoke-userdata env -u ELECTRON_RUN_AS_NODE ./node_mod
 node scripts/cdp-check.mjs 9222
 ```
 
+> `SIMPLEREADER_USERDATA` 可把数据目录指到别处，测试不会污染真实书库。注意要传**绝对路径**
+> （`app.setPath('userData')` 不接受相对路径），且跑真实窗口测试前确认只有一个应用实例，
+> 否则 CDP 可能连到旧进程的页面。
+>
+> UI 冒烟脚本会自己重载页面、把阅读进度清零，所以可以反复运行；它用**相对条数**做断言，
+> 允许书库里已有旧数据。
+
 ## 📁 目录结构
 
 ```
 ├─ electron.vite.config.ts   # electron-vite 配置
 ├─ src/
-│  ├─ main/                  # Electron 主进程（窗口 / IPC / 书库管理）
-│  ├─ preload/               # contextBridge 白名单 API
+│  ├─ main/                  # Electron 主进程
+│  │  ├─ index.ts            #   窗口创建
+│  │  ├─ ipc.ts              #   IPC 注册 + 翻页键拦截
+│  │  ├─ library.ts          #   书库：书籍文件增删读、改名、已读标记
+│  │  ├─ notes.ts            #   书签与划线笔记（每本书一个 notes.json）
+│  │  ├─ store.ts            #   library.json / settings.json 原子写
+│  │  ├─ metadata.ts         #   EPUB 元数据与封面解析
+│  │  └─ validate.ts         #   IPC 入参校验与清洗（纯函数，可单测）
+│  ├─ preload/               # contextBridge 白名单 API（.ts 与 .d.ts 需同步）
 │  ├─ shared/                # 主进程与渲染进程共享的类型/常量
-│  └─ renderer/              # React 界面（书架 / 阅读器）
+│  └─ renderer/              # React 界面（书架 / 阅读器 / 状态判定工具）
 ├─ docs/                     # 规划与技术文档
 └─ resources/                # 应用图标（打包阶段补充）
 ```

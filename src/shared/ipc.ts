@@ -19,6 +19,22 @@ export const IPC = {
   getSettings: 'settings:get',
   /** 保存阅读设置 */
   saveSettings: 'settings:save',
+  /** 读取某本书的全部书签与划线 */
+  listNotes: 'book:notes:list',
+  /** 新增书签（返回带 id 的记录） */
+  addBookmark: 'book:notes:bookmark:add',
+  /** 删除书签 */
+  removeBookmark: 'book:notes:bookmark:remove',
+  /** 新增划线/高亮（返回带 id 的记录） */
+  addAnnotation: 'book:notes:annotation:add',
+  /** 修改划线的颜色或笔记 */
+  updateAnnotation: 'book:notes:annotation:update',
+  /** 删除划线 */
+  removeAnnotation: 'book:notes:annotation:remove',
+  /** 修改书名/作者 */
+  renameBook: 'library:rename',
+  /** 标记已读/未读；传 null 则清除标记，回到按进度自动判定 */
+  setBookFinished: 'library:setFinished',
   /** 渲染进程→主进程：阅读器开/关（进入阅读页 true，返回书架 false） */
   setReaderActive: 'reader:setActive',
   /** 主进程→渲染进程：把方向键/翻页键转发为翻页指令，载荷 'next' | 'prev' */

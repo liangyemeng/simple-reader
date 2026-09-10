@@ -82,14 +82,20 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
 
 // ---------------- 书库 ----------------
 
-const EMPTY_LIBRARY: LibraryFile = { version: 1, books: [], progress: {} }
+/** 每次返回新对象：浅拷贝共享常量会让 books 数组被 mutate 原地污染 */
+function emptyLibrary(): LibraryFile {
+  return { version: 1, books: [], progress: {} }
+}
+
 let libraryCache: LibraryFile | null = null
 
 async function getLibrary(): Promise<LibraryFile> {
   if (!libraryCache) {
     await ensureDataDir()
-    const loaded = await readJson<LibraryFile>(libraryPath(), EMPTY_LIBRARY)
-    libraryCache = { ...EMPTY_LIBRARY, ...loaded, progress: loaded.progress ?? {} }
+    const loaded = await readJson<LibraryFile | null>(libraryPath(), null)
+    libraryCache = loaded
+      ? { ...emptyLibrary(), ...loaded, books: loaded.books ?? [], progress: loaded.progress ?? {} }
+      : emptyLibrary()
   }
   return libraryCache
 }
