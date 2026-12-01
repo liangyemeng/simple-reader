@@ -24,6 +24,8 @@ export interface BookProgress {
   /** 0-100 阅读百分比（粗略） */
   percentage: number
   updatedAt: number
+  /** 累计阅读时长（秒） */
+  readingSeconds?: number
 }
 
 /** 书架列表项 = 元数据 + 进度 + 封面是否存在 */

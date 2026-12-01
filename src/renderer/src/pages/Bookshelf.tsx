@@ -37,6 +37,7 @@ export default function Bookshelf({ onOpen }: BookshelfProps): React.JSX.Element
   const [renameTitle, setRenameTitle] = useState('')
   const [renameAuthor, setRenameAuthor] = useState('')
   const [savingRename, setSavingRename] = useState(false)
+  const [dragging, setDragging] = useState(false)
 
   async function refresh(): Promise<void> {
     try {
@@ -71,6 +72,35 @@ export default function Bookshelf({ onOpen }: BookshelfProps): React.JSX.Element
         showToast(`已导入《${result.book.title}》`)
         await refresh()
       }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function handleDrop(event: React.DragEvent<HTMLDivElement>): Promise<void> {
+    event.preventDefault()
+    setDragging(false)
+    if (busy) return
+    const files = Array.from(event.dataTransfer.files)
+    const epub = files.find((file) => file.name.toLowerCase().endsWith('.epub'))
+    if (!epub) {
+      setError('请拖入 .epub 电子书文件')
+      return
+    }
+    const filePath = (epub as File & { path?: string }).path
+    if (!filePath) {
+      setError('无法读取拖入文件的本地路径，请使用“导入书籍”按钮')
+      return
+    }
+    setBusy(true)
+    setError(null)
+    try {
+      const result = await window.api.importBookPath(filePath)
+      if (!result) throw new Error('EPUB 文件无效或无法读取')
+      showToast(`已导入《${result.book.title}》`)
+      await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -149,7 +179,17 @@ export default function Bookshelf({ onOpen }: BookshelfProps): React.JSX.Element
   const filtering = query.trim().length > 0 || view !== 'all'
 
   return (
-    <div className="page shelf-page">
+    <div
+      className={`page shelf-page ${dragging ? 'is-dragging' : ''}`}
+      onDragOver={(e) => {
+        e.preventDefault()
+        if (!busy) setDragging(true)
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragging(false)
+      }}
+      onDrop={(e) => void handleDrop(e)}
+    >
       <header className="topbar">
         <span className="app-logo" aria-hidden>
           📖
@@ -197,6 +237,7 @@ export default function Bookshelf({ onOpen }: BookshelfProps): React.JSX.Element
       {toast && <div className="toast">{toast}</div>}
 
       <div className="shelf-body">
+        {dragging && <div className="drop-overlay">松开鼠标导入 EPUB</div>}
         {isLoading ? (
           <div className="empty-state">
             <p className="muted">正在加载书库…</p>

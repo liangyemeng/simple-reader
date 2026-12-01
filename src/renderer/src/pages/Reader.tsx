@@ -14,6 +14,13 @@ import type {
   BookListItem,
   ReaderSettings
 } from '../../../shared/types'
+import {
+  MAX_SEARCH_HITS,
+  searchBook,
+  type SearchHandle,
+  type SearchHit
+} from '../lib/bookSearch'
+import { findTocItem, findTocLabel } from '../lib/toc'
 
 interface ReaderProps {
   book: BookListItem
@@ -77,21 +84,12 @@ const HL_COLORS: Record<AnnotationColor, string> = {
 
 const HL_CLASS = 'sr-hl'
 
+/** 搜索命中的临时标记（不落盘，仅用于「跳到这儿了」的视觉提示） */
+const FLASH_CLASS = 'sr-hit'
+
 /** 与主进程 validate.cleanCfi 同源的形态校验（渲染进程侧的第二道拦截） */
 function isSafeCfi(cfi: unknown): cfi is string {
   return typeof cfi === 'string' && cfi.length <= 4096 && /^epubcfi\(.+\)$/.test(cfi)
-}
-
-/** 从目录里反查某 href 所属的章节标题 */
-function findTocLabel(items: NavItem[], href: string): string | null {
-  for (const it of items) {
-    if (it.href && href.endsWith(it.href.split('/').pop() ?? it.href)) return it.label
-    if (it.subitems) {
-      const sub = findTocLabel(it.subitems, href)
-      if (sub) return sub
-    }
-  }
-  return null
 }
 
 /** 按书中位置排序（没有百分比时退回创建时间，保证顺序稳定） */
@@ -112,6 +110,14 @@ function fmtTime(ts: number): string {
     return d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })
   }
   return d.toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
+}
+
+function fmtReadingTime(seconds: number): string {
+  const minutes = Math.floor(Math.max(0, seconds) / 60)
+  if (minutes < 60) return `${minutes} 分钟`
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  return rest ? `${hours} 小时 ${rest} 分钟` : `${hours} 小时`
 }
 
 /** 高亮 mark 在父文档里，取它在屏幕上的位置 */
@@ -155,6 +161,8 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
   const [settings, setSettings] = useState<ReaderSettings>(DEFAULT_SETTINGS)
   const settingsRef = useRef<ReaderSettings>(DEFAULT_SETTINGS)
   const [toc, setToc] = useState<NavItem[] | null>(null)
+  const [currentTocHref, setCurrentTocHref] = useState<string | null>(null)
+  const tocElementsRef = useRef(new Map<string, HTMLButtonElement>())
   const [chapter, setChapter] = useState<string | null>(null)
   const [percent, setPercent] = useState<number | null>(book.progress?.percentage ?? null)
   const [loading, setLoading] = useState(true)
@@ -184,9 +192,21 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
   const [noteDraft, setNoteDraft] = useState<{ id: string; text: string } | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
+  // ---- 书内全文搜索 ----
+  const [showSearch, setShowSearch] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
+  const [searching, setSearching] = useState(false)
+  const [searchProgress, setSearchProgress] = useState<{ done: number; total: number } | null>(null)
+  /** null 表示「还没搜过」，[] 表示搜过但没结果 */
+  const [searchHits, setSearchHits] = useState<SearchHit[] | null>(null)
+  const searchHandleRef = useRef<SearchHandle | null>(null)
+  /** 当前闪显的命中位置（搜索跳转用的临时高亮，不落盘） */
+  const flashCfiRef = useRef<string | null>(null)
+
   // 进度保存用（避免闭包过期）
   const cfiRef = useRef<string | undefined>(undefined)
   const pctRef = useRef<number | null>(book.progress?.percentage ?? null)
+  const readingSecondsRef = useRef(book.progress?.readingSeconds ?? 0)
   const chapterRef = useRef<string | null>(null)
   const saveTimerRef = useRef<number | null>(null)
   const disposedRef = useRef(false)
@@ -208,7 +228,7 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
       menu: selMenu !== null,
       active: activeId !== null,
       draft: noteDraft !== null,
-      panel: showToc || showSettings || showNotes
+      panel: showToc || showSettings || showNotes || showSearch
     }
   })
 
@@ -242,6 +262,22 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
     return null
   }, [])
 
+  const jumpToPercent = useCallback((value: number): void => {
+    const eb = bookRef.current
+    const r = renditionRef.current
+    if (!eb || !r || !eb.locations?.length) return
+    const percentage = Math.max(0, Math.min(100, value)) / 100
+    try {
+      const cfi = eb.locations.cfiFromPercentage(percentage)
+      if (!cfi) return
+      pctRef.current = Math.round(percentage * 100)
+      setPercent(pctRef.current)
+      void r.display(cfi).catch((err: unknown) => console.warn('[reader] 进度跳转失败', err))
+    } catch (err) {
+      console.warn('[reader] 进度跳转失败', err)
+    }
+  }, [])
+
   const flushSave = useCallback((): void => {
     if (saveTimerRef.current != null) {
       window.clearTimeout(saveTimerRef.current)
@@ -253,7 +289,12 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
     // 书架角标就会错误地显示「未读」—— 所以未知时沿用上次存下的值（不降级）。
     const percentage = pctRef.current ?? book.progress?.percentage ?? 0
     void window.api
-      .saveProgress(book.id, { cfi, percentage, updatedAt: Date.now() })
+      .saveProgress(book.id, {
+        cfi,
+        percentage,
+        updatedAt: Date.now(),
+        readingSeconds: readingSecondsRef.current
+      })
       .catch(() => undefined)
   }, [book.id, book.progress?.percentage])
 
@@ -271,6 +312,7 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
       // 反查当前章节标题
       const href = start.href
       if (href) {
+        setCurrentTocHref(href)
         const label = tocRef.current ? findTocLabel(tocRef.current, href) : null
         if (label) {
           chapterRef.current = label
@@ -487,6 +529,105 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
     void r.display(cfi).catch((err: unknown) => console.warn('[reader] 跳转失败', err))
   }, [])
 
+  // ---- 书内搜索 ----
+
+  /** 递增即可让在途搜索的回调失效，避免旧结果覆盖新结果 */
+  const searchGenRef = useRef(0)
+
+  const stopSearch = useCallback((): void => {
+    searchGenRef.current += 1
+    searchHandleRef.current?.cancel()
+    searchHandleRef.current = null
+    setSearching(false)
+  }, [])
+
+  /** 清掉上一次搜索留下的临时高亮 */
+  const clearFlash = useCallback((): void => {
+    const cfi = flashCfiRef.current
+    flashCfiRef.current = null
+    const r = renditionRef.current
+    if (!cfi || !r) return
+    // 万一用户自己在这段文字上也划了线，别把用户的划线删掉
+    if (annotationsRef.current.some((a) => a.cfi === cfi)) return
+    try {
+      r.annotations.remove(cfi, 'highlight')
+    } catch {
+      /* 忽略 */
+    }
+  }, [])
+
+  const runSearch = useCallback(async (): Promise<void> => {
+    const query = searchQuery.trim()
+    const eb = bookRef.current
+    if (!eb || !query) return
+
+    stopSearch()
+    clearFlash()
+    const gen = searchGenRef.current
+    setSearchHits(null)
+    setSearchProgress(null)
+    setSearching(true)
+
+    const handle = searchBook(eb, query, tocRef.current ?? [], {
+      onProgress: (p) => {
+        if (searchGenRef.current === gen) setSearchProgress(p)
+      },
+      onHits: (hits) => {
+        if (searchGenRef.current === gen) setSearchHits([...hits])
+      }
+    })
+    searchHandleRef.current = handle
+
+    try {
+      const hits = await handle.done
+      if (searchGenRef.current === gen) setSearchHits(hits)
+    } catch (e) {
+      if (searchGenRef.current === gen) {
+        setSearchHits([])
+        console.warn('[reader] 搜索出错', e)
+      }
+    } finally {
+      if (searchGenRef.current === gen) {
+        setSearching(false)
+        searchHandleRef.current = null
+      }
+    }
+  }, [searchQuery, stopSearch, clearFlash])
+
+  /** 跳到某条命中，并临时标记出来，让用户看清匹配在哪 */
+  const openHit = useCallback(
+    async (hit: SearchHit): Promise<void> => {
+      const r = renditionRef.current
+      if (!r || !isSafeCfi(hit.cfi)) return
+      setShowSearch(false)
+      setSelMenu(null)
+      setActiveId(null)
+      clearFlash()
+      try {
+        await r.display(hit.cfi)
+      } catch (e) {
+        console.warn('[reader] 跳转到命中位置失败', e)
+        return
+      }
+      // 该位置已经有用户的划线了，就不用再闪显
+      if (annotationsRef.current.some((a) => a.cfi === hit.cfi)) return
+      try {
+        r.annotations.highlight(
+          hit.cfi,
+          { flash: true },
+          undefined,
+          FLASH_CLASS,
+          { fill: '#5b7c5e', 'fill-opacity': '0.35', 'mix-blend-mode': 'normal' }
+        )
+        flashCfiRef.current = hit.cfi
+        refreshAnnotationLayer()
+      } catch (e) {
+        console.warn('[reader] 命中位置闪显失败', e)
+      }
+    },
+    [clearFlash, refreshAnnotationLayer]
+  )
+
   // ---- 打开书籍（一次） ----
   useEffect(() => {
     disposedRef.current = false
@@ -641,6 +782,8 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
 
     return () => {
       disposedRef.current = true
+      // 停掉在途搜索，避免卸载后回调还在改 state
+      stopSearch()
       // 退出前把进度写盘
       flushSave()
       if (saveTimerRef.current != null) window.clearTimeout(saveTimerRef.current)
@@ -681,6 +824,16 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
     setActivePos({ x: rect.left + rect.width / 2, y: rect.bottom })
   }, [activeId])
 
+  // 目录打开或翻页后，把当前章节滚动到面板可视区域中。
+  useEffect(() => {
+    if (!showToc || !currentTocHref) return
+    const item = tocRef.current ? findTocItem(tocRef.current, currentTocHref) : null
+    if (!item?.href) return
+    const button = tocElementsRef.current.get(item.href)
+    // 目录打开时直接显示当前项，避免平滑滚动造成视觉干扰。
+    button?.scrollIntoView({ block: 'center', behavior: 'auto' })
+  }, [showToc, currentTocHref, toc])
+
   // ---- 键盘翻页 ----
   // epub.js 正文在 <iframe> 里，焦点进入 iframe 后外层 keydown 收不到方向键，
   // 所以统一由主进程 before-input-event 拦截并转发到这里（见 main/ipc.ts）。
@@ -688,6 +841,15 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
     window.api.setReaderActive(true)
     return () => window.api.setReaderActive(false)
   }, [])
+
+  useEffect(() => {
+    if (loading || error) return
+    const timer = window.setInterval(() => {
+      readingSecondsRef.current += 60
+      scheduleSave()
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [loading, error, scheduleSave])
 
   useEffect(() => {
     // 焦点落在可交互控件（输入框/滑块/按钮/链接）时不动书页，保留其原生键盘行为
@@ -705,7 +867,8 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
     }
 
     const offPage = window.api.onPage((action) => {
-      if (showToc || showSettings || showNotes) return
+      // 面板打开时不翻页（搜索面板里还要用方向键移动光标）
+      if (showToc || showSettings || showNotes || showSearch) return
       if (noteDraft) return
       if (isInteractive(document.activeElement)) return
       const r = renditionRef.current
@@ -713,7 +876,7 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
       void (action === 'next' ? r.next() : r.prev()).catch(() => undefined)
     })
     return offPage
-  }, [showToc, showSettings, showNotes, noteDraft])
+  }, [showToc, showSettings, showNotes, showSearch, noteDraft])
 
   // ---- 设置变更 ----
   function changeSettings(patch: Partial<ReaderSettings>): void {
@@ -743,7 +906,14 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
     return items.map((item) => (
       <li key={item.id || item.href} className="toc-item" style={{ paddingLeft: depth * 14 + 4 }}>
         <button
-          className={item.href ? 'toc-link' : 'toc-group'}
+          ref={(element) => {
+            if (item.href && element) tocElementsRef.current.set(item.href, element)
+          }}
+          className={`${item.href ? 'toc-link' : 'toc-group'} ${
+            item.href && currentTocHref && findTocItem([item], currentTocHref) === item
+              ? 'active'
+              : ''
+          }`}
           onClick={() => item.href && navigateTo(item.href)}
           disabled={!item.href}
           title={item.href ? item.label : undefined}
@@ -767,11 +937,43 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
         </button>
         <div className="reader-title">
           <span className="reader-title-main">{chapter ?? book.title}</span>
-          {percent != null && <span className="reader-progress-text">{percent}%</span>}
+          <span className="reader-reading-time" title="本书累计阅读时长">
+            已读 {fmtReadingTime(readingSecondsRef.current)}
+          </span>
+          {percent != null && (
+            <>
+              <input
+                className="reader-progress-range"
+                type="range"
+                min={0}
+                max={100}
+                step={1}
+                value={percent}
+                onChange={(e) => jumpToPercent(Number(e.target.value))}
+                aria-label="阅读进度"
+                title="拖动跳转阅读进度"
+              />
+              <span className="reader-progress-text">{percent}%</span>
+            </>
+          )}
         </div>
         <div className="reader-top-actions">
           <button className="icon-btn" onClick={() => void addBookmark()} title="在当前位置加书签">
             🔖
+          </button>
+          <button
+            className={`icon-btn ${showSearch ? 'active' : ''}`}
+            onClick={() => {
+              const next = !showSearch
+              setShowSearch(next)
+              setShowToc(false)
+              setShowSettings(false)
+              setShowNotes(false)
+              if (!next) stopSearch()
+            }}
+            title="书内搜索"
+          >
+            🔍
           </button>
           <button
             className={`icon-btn ${showNotes ? 'active' : ''}`}
@@ -779,6 +981,8 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
               setShowNotes((v) => !v)
               setShowToc(false)
               setShowSettings(false)
+              setShowSearch(false)
+              stopSearch()
             }}
             title="书签与笔记"
           >
@@ -793,6 +997,8 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
               setShowToc((v) => !v)
               setShowSettings(false)
               setShowNotes(false)
+              setShowSearch(false)
+              stopSearch()
             }}
             title="目录"
           >
@@ -804,6 +1010,8 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
               setShowSettings((v) => !v)
               setShowToc(false)
               setShowNotes(false)
+              setShowSearch(false)
+              stopSearch()
             }}
             title="阅读设置"
           >
@@ -1005,6 +1213,80 @@ export default function Reader({ book, onBack }: ReaderProps): React.JSX.Element
                 )}
               </ul>
             )}
+          </aside>
+        </div>
+      )}
+
+      {showSearch && (
+        <div
+          className="reader-backdrop"
+          onClick={() => {
+            setShowSearch(false)
+            stopSearch()
+          }}
+        >
+          <aside className="reader-panel search-panel" onClick={(e) => e.stopPropagation()}>
+            <div className="panel-header">
+              <h2>书内搜索</h2>
+              <button
+                className="icon-btn"
+                onClick={() => {
+                  setShowSearch(false)
+                  stopSearch()
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="search-bar">
+              <input
+                className="search-input"
+                type="search"
+                placeholder="搜索正文内容…"
+                value={searchQuery}
+                autoFocus
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') void runSearch()
+                }}
+              />
+              {searching ? (
+                <button className="btn" onClick={stopSearch}>
+                  停止
+                </button>
+              ) : (
+                <button
+                  className="btn primary"
+                  disabled={!searchQuery.trim()}
+                  onClick={() => void runSearch()}
+                >
+                  搜索
+                </button>
+              )}
+            </div>
+
+            {(searching || searchHits !== null) && (
+              <p className="search-status">
+                {searching && searchProgress
+                  ? `正在检索 ${searchProgress.done}/${searchProgress.total} 章`
+                  : ''}
+                {searchHits !== null && searchHits.length > 0 ? ` 共 ${searchHits.length} 处` : ''}
+                {searchHits !== null && searchHits.length >= MAX_SEARCH_HITS ? '（已达上限，仅显示前 300 处）' : ''}
+                {!searching && searchHits?.length === 0 ? '没有找到匹配的内容' : ''}
+              </p>
+            )}
+
+            <ul className="search-list">
+              {searchHits?.map((hit) => (
+                <li key={hit.cfi} className="search-item">
+                  <button className="search-hit" onClick={() => void openHit(hit)} title="跳到该处">
+                    {hit.chapter && <span className="search-hit-chapter">{hit.chapter}</span>}
+                    <span className="search-hit-text">{hit.excerpt}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </aside>
         </div>
       )}

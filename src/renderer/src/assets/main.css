@@ -162,6 +162,24 @@ button {
   flex-direction: column;
 }
 
+.shelf-page.is-dragging {
+  outline: 3px dashed var(--accent);
+  outline-offset: -8px;
+}
+
+.drop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  background: rgba(91, 124, 94, 0.16);
+  color: var(--accent);
+  font-size: 22px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
 .topbar {
   display: flex;
   align-items: center;
@@ -404,6 +422,19 @@ button {
   flex-shrink: 0;
 }
 
+.reader-reading-time {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.reader-progress-range {
+  width: 112px;
+  height: 4px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
 .reader-top-actions {
   display: flex;
   gap: 2px;
@@ -540,6 +571,13 @@ button {
 
 .toc-link:hover {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.toc-link.active {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .toc-group {
@@ -1051,4 +1089,94 @@ button {
 .book-finish-btn:hover {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+/* ============ 书内搜索 ============ */
+.search-bar {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px 8px;
+  flex-shrink: 0;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--chrome-line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-family: inherit;
+  background: transparent;
+  color: inherit;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.search-bar .btn {
+  flex-shrink: 0;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.search-status {
+  margin: 0;
+  padding: 0 16px 8px;
+  font-size: 12px;
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.search-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 8px 24px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.search-item {
+  border-radius: 8px;
+}
+
+.search-item:hover {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.search-hit {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.search-hit-chapter {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.search-hit-text {
+  font-size: 13px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+/* 搜索命中的临时标记：只是「跳到这儿了」的提示，不可点、不落盘 */
+.reader-host g.sr-hit {
+  cursor: default;
 }

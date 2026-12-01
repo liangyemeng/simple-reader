@@ -19,6 +19,8 @@ declare global {
     api: {
       /** 弹对话框导入一本 EPUB；取消返回 null */
       importBook: () => Promise<ImportResult | null>
+      /** 按本地文件路径导入 EPUB（书架拖拽入口） */
+      importBookPath: (filePath: string) => Promise<ImportResult | null>
       /** 书架列表（含进度，已排序） */
       listBooks: () => Promise<BookListItem[]>
       /** 删除一本书 */

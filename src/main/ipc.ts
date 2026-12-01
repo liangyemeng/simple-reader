@@ -1,6 +1,6 @@
 import { dialog, ipcMain, BrowserWindow } from 'electron'
 import { stat } from 'node:fs/promises'
-import { basename } from 'node:path'
+import { basename, extname } from 'node:path'
 import { IPC } from '../shared/ipc'
 import type {
   BookAnnotation,
@@ -108,6 +108,17 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
     return { book, sourceName } satisfies ImportResult
   })
 
+  ipcMain.handle(IPC.importBookPath, async (_event, rawPath: unknown): Promise<ImportResult | null> => {
+    if (typeof rawPath !== 'string' || !rawPath.trim() || extname(rawPath).toLowerCase() !== '.epub') {
+      return null
+    }
+    const filePath = rawPath.trim()
+    const info = await stat(filePath)
+    if (!info.isFile()) return null
+    const book = await importBook(filePath)
+    return { book, sourceName: basename(filePath) }
+  })
+
   ipcMain.handle(IPC.listBooks, async (): Promise<BookListItem[]> => {
     return listLibraryItems()
   })
@@ -135,7 +146,10 @@ export function registerIpcHandlers(getWindow: () => BrowserWindow | null): void
       const p: BookProgress = {
         cfi: typeof progress?.cfi === 'string' ? progress.cfi : undefined,
         percentage: Number.isFinite(progress?.percentage) ? progress.percentage : 0,
-        updatedAt: Number.isFinite(progress?.updatedAt) ? progress.updatedAt : Date.now()
+        updatedAt: Number.isFinite(progress?.updatedAt) ? progress.updatedAt : Date.now(),
+        readingSeconds: Number.isFinite(progress?.readingSeconds)
+          ? Math.max(0, Math.floor(progress.readingSeconds!))
+          : 0
       }
       await saveBookProgress(bookId, p)
     }

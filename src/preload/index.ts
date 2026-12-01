@@ -24,6 +24,10 @@ const api = {
   /** 弹对话框导入一本 EPUB；取消返回 null */
   importBook: (): Promise<ImportResult | null> => ipcRenderer.invoke(IPC.importBook),
 
+  /** 按本地文件路径导入 EPUB（书架拖拽入口） */
+  importBookPath: (filePath: string): Promise<ImportResult | null> =>
+    ipcRenderer.invoke(IPC.importBookPath, filePath),
+
   /** 书架列表（含进度，已排序） */
   listBooks: (): Promise<BookListItem[]> => ipcRenderer.invoke(IPC.listBooks),
 

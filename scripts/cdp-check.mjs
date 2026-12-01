@@ -612,6 +612,148 @@ assert(
   `重开书后划线被自动重绘（${afterReload.marks} 条，证明已落盘）`
 )
 
+// ---------------- 书内全文搜索 ----------------
+
+console.log('[cdp] 书内搜索…')
+const clickTopAction = (glyph) =>
+  evaluate(
+    ws,
+    `(() => {
+       const b = [...document.querySelectorAll('.reader-top-actions .icon-btn')]
+         .find((x) => x.textContent.includes(${JSON.stringify(glyph)}))
+       b?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+       return !!b
+     })()`
+  )
+
+assert(await clickTopAction('🔍'), '点开搜索面板')
+await sleep(500)
+const searchUi = await evaluate(
+  ws,
+  `(() => {
+     const p = document.querySelector('.search-panel')
+     return { open: !!p, hasInput: !!p?.querySelector('.search-input'), hasBtn: !!p?.querySelector('.search-bar .btn') }
+   })()`
+)
+assert(searchUi.open, '搜索面板已打开')
+assert(searchUi.hasInput && searchUi.hasBtn, '含搜索框与搜索按钮')
+
+/** 受控输入框要走原生 setter */
+const setSearchInput = async (value) => {
+  await evaluate(
+    ws,
+    `(() => {
+       const el = document.querySelector('.search-input')
+       if (!el) return false
+       const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+       setter.call(el, ${JSON.stringify(value)})
+       el.dispatchEvent(new Event('input', { bubbles: true }))
+       return true
+     })()`
+  )
+  await sleep(200)
+}
+const clickSearchBtn = (label) =>
+  evaluate(
+    ws,
+    `(() => {
+       const b = [...document.querySelectorAll('.search-bar .btn')]
+         .find((x) => x.textContent.includes(${JSON.stringify(label)}))
+       b?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+       return !!b
+     })()`
+  )
+
+// 关键字取自当前页正文，保证书里一定有命中
+const searchKeyword = (paraAfterReload.match(/[一-龥A-Za-z0-9]{2}/) ?? [])[0]
+assert(!!searchKeyword, `从当前页取到搜索关键字「${searchKeyword}」`)
+await setSearchInput(searchKeyword)
+assert(await clickSearchBtn('搜索'), '点击搜索')
+
+let searchResult = null
+for (let i = 0; i < 40; i++) {
+  await sleep(250)
+  searchResult = await evaluate(
+    ws,
+    `(() => {
+       const p = document.querySelector('.search-panel')
+       return {
+         hits: p ? p.querySelectorAll('.search-item').length : 0,
+         status: p?.querySelector('.search-status')?.textContent?.trim() ?? '',
+         stillSearching: !!p?.querySelector('.search-bar .btn')?.textContent.includes('停止'),
+         firstText: p?.querySelector('.search-hit-text')?.textContent ?? ''
+       }
+     })()`
+  )
+  if (searchResult && !searchResult.stillSearching) break
+}
+assert(
+  searchResult.hits >= 1,
+  `「${searchKeyword}」命中 ${searchResult.hits} 处（状态：${searchResult.status}）`
+)
+console.log(`  · 首条结果=「${searchResult.firstText.slice(0, 30)}」`)
+
+// 点最后一条：离当前页最远，最能证明真的跳过去了
+console.log('[cdp] 点击搜索结果跳转…')
+await evaluate(
+  ws,
+  `(() => {
+     const items = [...document.querySelectorAll('.search-item .search-hit')]
+     items[items.length - 1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+     return items.length
+   })()`
+)
+await sleep(1500)
+const afterJump = await evaluate(
+  ws,
+  `(() => ({
+     panelClosed: !document.querySelector('.search-panel'),
+     flashes: document.querySelectorAll('.reader-host g.sr-hit').length
+   }))()`
+)
+assert(afterJump.panelClosed, '跳转后搜索面板自动关闭')
+const paraAfterJump = await visibleParagraph()
+assert(
+  paraAfterJump.includes(searchKeyword),
+  `跳到了含关键字「${searchKeyword}」的正文（「${paraAfterJump.slice(0, 20)}」）`
+)
+assert(afterJump.flashes >= 1, `命中位置有临时标记（${afterJump.flashes} 个 sr-hit）`)
+
+// 搜不到的词应给出明确提示
+console.log('[cdp] 搜索无结果的情况…')
+await clickTopAction('🔍')
+await sleep(400)
+await setSearchInput('绝不可能出现的字符串zzzqqq')
+await clickSearchBtn('搜索')
+let searchNoHit = null
+for (let i = 0; i < 40; i++) {
+  await sleep(250)
+  searchNoHit = await evaluate(
+    ws,
+    `(() => {
+       const p = document.querySelector('.search-panel')
+       return {
+         hits: p ? p.querySelectorAll('.search-item').length : -1,
+         status: p?.querySelector('.search-status')?.textContent?.trim() ?? '',
+         stillSearching: !!p?.querySelector('.search-bar .btn')?.textContent.includes('停止')
+       }
+     })()`
+  )
+  if (searchNoHit && !searchNoHit.stillSearching) break
+}
+assert(searchNoHit.hits === 0, '搜不到的词返回 0 条')
+assert(searchNoHit.status.includes('没有找到'), `给出提示「${searchNoHit.status}」`)
+
+// 收起面板，别影响后面的断言
+await evaluate(
+  ws,
+  `(() => {
+     document.querySelector('.search-panel .panel-header .icon-btn')
+       ?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+   })()`
+)
+await sleep(400)
+
 console.log('[cdp] 返回书架…')
 await evaluate(
   ws,

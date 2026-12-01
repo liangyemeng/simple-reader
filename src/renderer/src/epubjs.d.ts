@@ -23,6 +23,7 @@ declare module 'epubjs' {
   export interface EpubLocations {
     generate(charsPerPage: number): Promise<unknown>
     percentageFromCfi(cfi: string): number
+  cfiFromPercentage(percentage: number): string
     length?: number
   }
 
@@ -50,8 +51,12 @@ declare module 'epubjs' {
     index: number
     href: string
     cfiBase: string
+    /** 已加载时是该章的 XML 文档（由 load 填充、unload 清空） */
+    document?: Document
     load(request?: unknown): Promise<unknown>
     unload(): void
+    /** Range → 本书 CFI */
+    cfiFromRange(range: Range): string
     /** 只在单个文本节点内匹配，会漏掉跨 <em>/<strong> 的命中 */
     find(query: string): EpubSearchResult[]
     /** 拼接最多 maxSeqEle 个连续文本节点后再匹配，**全文搜索应当用这个** */
@@ -75,6 +80,11 @@ declare module 'epubjs' {
     }
     locations: EpubLocations
     spine: EpubSpine
+    /**
+     * 按路径加载资源（内部走 archive/JSZip）。
+     * Section.load() 需要把它当 request 传进去，否则会退化成对 url 发 XHR。
+     */
+    load(path: string): Promise<unknown>
     renderTo(element: Element, options?: Record<string, unknown>): EpubRendition
     destroy(): void
   }

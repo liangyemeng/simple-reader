@@ -5,6 +5,8 @@
 export const IPC = {
   /** 弹对话框导入一本书：选文件→复制→解析元数据→返回 ImportResult|null */
   importBook: 'book:import',
+  /** 按已校验的本地路径导入一本 EPUB（拖拽入口） */
+  importBookPath: 'book:import:path',
   /** 书架列表（含进度），按最近阅读/导入时间倒序 */
   listBooks: 'library:list',
   /** 删除一本书（含文件与进度） */
