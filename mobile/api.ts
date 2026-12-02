@@ -43,9 +43,11 @@ async function get<T>(store: StoreName, key: string): Promise<T | undefined> {
 async function put(store: StoreName, key: string, value: unknown): Promise<void> {
   const db = await openDb()
   await new Promise<void>((resolve, reject) => {
-    const request = db.transaction(store, 'readwrite').objectStore(store).put(value, key)
-    request.onsuccess = () => resolve()
-    request.onerror = () => reject(request.error)
+    const transaction = db.transaction(store, 'readwrite')
+    transaction.objectStore(store).put(value, key)
+    transaction.oncomplete = () => { db.close(); resolve() }
+    transaction.onabort = () => { db.close(); reject(transaction.error) }
+    transaction.onerror = () => reject(transaction.error)
   })
 }
 
@@ -61,9 +63,11 @@ async function keys(store: StoreName): Promise<string[]> {
 async function remove(store: StoreName, key: string): Promise<void> {
   const db = await openDb()
   await new Promise<void>((resolve, reject) => {
-    const request = db.transaction(store, 'readwrite').objectStore(store).delete(key)
-    request.onsuccess = () => resolve()
-    request.onerror = () => reject(request.error)
+    const transaction = db.transaction(store, 'readwrite')
+    transaction.objectStore(store).delete(key)
+    transaction.oncomplete = () => { db.close(); resolve() }
+    transaction.onabort = () => { db.close(); reject(transaction.error) }
+    transaction.onerror = () => reject(transaction.error)
   })
 }
 
@@ -79,6 +83,7 @@ async function chooseFile(): Promise<File | null> {
     input.type = 'file'
     input.accept = '.epub,application/epub+zip'
     input.onchange = () => resolve(input.files?.[0] ?? null)
+    input.oncancel = () => resolve(null)
     input.click()
   })
 }
