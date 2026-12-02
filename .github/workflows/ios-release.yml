@@ -1,0 +1,67 @@
+name: iOS Build Verification
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/mobile-app]
+    paths:
+      - 'ios/**'
+      - 'mobile/**'
+      - 'src/renderer/**'
+      - 'package*.json'
+      - 'capacitor.config.ts'
+      - '.github/workflows/ios-release.yml'
+permissions:
+  contents: write
+jobs:
+  ios:
+    runs-on: macos-15
+    env:
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --registry=https://registry.npmjs.org
+      - run: npm run typecheck
+      - run: npm run mobile:build
+      - run: npx cap sync ios
+      - name: Compile iPhone device target without signing
+        run: >-
+          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS'
+          -derivedDataPath .tmp/ios-device CODE_SIGNING_ALLOWED=NO build
+      - name: Build iPhone simulator app
+        run: >-
+          xcodebuild -project ios/App/App.xcodeproj -scheme App
+          -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath .tmp/ios-simulator CODE_SIGNING_ALLOWED=NO build
+      - name: Install and launch on iPhone simulator
+        run: |
+          device=$(xcrun simctl list devices available -j | node -e 'let s="";process.stdin.on("data",c=>s+=c);process.stdin.on("end",()=>{const d=Object.values(JSON.parse(s).devices).flat().find(x=>x.name.startsWith("iPhone"));if(!d)process.exit(1);console.log(d.udid)})')
+          xcrun simctl boot "$device" || true
+          xcrun simctl bootstatus "$device" -b
+          xcrun simctl install "$device" .tmp/ios-simulator/Build/Products/Debug-iphonesimulator/App.app
+          xcrun simctl launch "$device" com.simplereader.app
+          sleep 10
+          xcrun simctl spawn "$device" launchctl list | grep com.simplereader.app
+          mkdir -p ios-release
+          xcrun simctl io "$device" screenshot ios-release/iphone-simulator.png
+          xcrun simctl shutdown "$device"
+      - name: Package simulator app
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent .tmp/ios-simulator/Build/Products/Debug-iphonesimulator/App.app ios-release/SimpleReader-ios-simulator-0.1.0-alpha.1.zip
+          cd ios-release
+          shasum -a 256 *.zip > SHA256SUMS-ios.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-verification
+          path: ios-release/
+      - name: Publish simulator verification release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create ios-v0.1.0-alpha.1 --target "$GITHUB_SHA" --draft --prerelease --title 'iOS 0.1.0 Alpha 1 - Simulator' --notes 'iOS 构建验证版：通过 iPhone 设备目标未签名编译，以及 iPhone 模拟器安装启动检查。ZIP 仅用于 macOS 上的 iOS Simulator，不能直接安装到 iPhone。尚无 Apple 开发者签名，未提供 IPA/TestFlight。设备文件选择器、真机阅读和持久化仍需后续验收。' || gh release view ios-v0.1.0-alpha.1
+          gh release upload ios-v0.1.0-alpha.1 ios-release/* --clobber
+          gh release edit ios-v0.1.0-alpha.1 --draft=false

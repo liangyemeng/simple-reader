@@ -67,6 +67,13 @@ npx cap sync android
 npx cap open android
 ```
 
+### iOS 构建验证版
+
+iOS 工程位于 `ios/`，使用 Xcode + Swift Package Manager。
+在 Mac 上执行 `npm run cap:ios` 可打开工程。云端工作流会验证设备目标编译和
+iPhone 模拟器安装启动，提供模拟器 ZIP；此 ZIP 不能直接安装到 iPhone。
+真机分发需要 Apple 签名，详见 [iOS 开发与安装说明](docs/iOS.md)。
+
 Android 工程位于 `android/`，需要 Android Studio 和 Android SDK。当前分支先完成手机端入口和 Android 工程骨架，文件选择、手机本地书库和 SQLite 持久化会在后续移动端迭代中接入。
 
 > 若 Electron 二进制下载失败，请确认 `.npmrc` 中的镜像配置或手动设置环境变量：
