@@ -1,6 +1,12 @@
 # 依赖与构建产物
 node_modules/
 out/
+mobile-dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/capacitor-cordova-android-plugins/
+ios/Pods/
 dist/
 release/
 .vite/

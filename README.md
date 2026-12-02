@@ -56,6 +56,19 @@ npm run dist
 
 安装包支持选择安装目录，并默认创建桌面和开始菜单快捷方式。应用数据保存在 Windows 用户数据目录中，卸载应用不会自动删除用户书库。
 
+### 手机端开发（Android）
+
+手机端使用 Capacitor + React，与桌面版共用阅读器界面和 EPUB 阅读逻辑。首次准备环境：
+
+```bash
+npm install
+npm run mobile:build
+npx cap sync android
+npx cap open android
+```
+
+Android 工程位于 `android/`，需要 Android Studio 和 Android SDK。当前分支先完成手机端入口和 Android 工程骨架，文件选择、手机本地书库和 SQLite 持久化会在后续移动端迭代中接入。
+
 > 若 Electron 二进制下载失败，请确认 `.npmrc` 中的镜像配置或手动设置环境变量：
 > `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/`
 
