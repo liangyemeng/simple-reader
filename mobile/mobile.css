@@ -1,0 +1,16 @@
+body { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+@media (max-width: 600px) {
+  .topbar { flex-wrap: wrap; gap: 8px; padding: 12px; }
+  .shelf-search { order: 5; width: 100%; flex-basis: 100%; }
+  .shelf-body { padding: 14px; }
+  .shelf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+  .reader-topbar { padding: 6px; gap: 4px; flex-wrap: wrap; }
+  .reader-title { min-width: 0; flex: 1; }
+  .reader-title-main { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .reader-top-actions { width: 100%; justify-content: flex-end; }
+  .reader-reading-time { display: none; }
+  .reader-progress-range { width: 64px; }
+  .reader-panel { width: min(90vw, 360px); max-width: 100%; }
+  .modal-card { width: 92vw; max-width: 100%; }
+  .icon-btn { min-height: 44px; min-width: 44px; }
+}

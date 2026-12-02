@@ -1,5 +1,7 @@
 name: Android Mobile Release
 on:
+  push:
+    branches: [codex/mobile-app]
   workflow_dispatch:
 permissions:
   contents: write
@@ -14,16 +16,24 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
       - run: npm ci --registry=https://registry.npmjs.org
+      - run: npm run typecheck
       - run: npm run mobile:build
       - run: npx cap sync android
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
+        run: bash gradlew assembleDebug --no-daemon
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           apk='android/app/build/outputs/apk/debug/app-debug.apk'
           sha256sum "$apk" | sed 's#android/app/build/outputs/apk/debug/##' > android/SHA256SUMS-android.txt
-          gh release upload v0.1.0 "$apk" android/SHA256SUMS-android.txt --clobber
+          cp "$apk" SimpleReader-android-0.1.0-alpha.1.apk
+          sha256sum SimpleReader-android-0.1.0-alpha.1.apk > SHA256SUMS-android.txt
+          gh release create android-v0.1.0-alpha.1 --target "$GITHUB_SHA" --prerelease --title 'Android 0.1.0 Alpha 1' --notes 'Android 基础试用版，支持 EPUB 导入、阅读和本地书库。Debug 签名，尚未完成真机验收。' || gh release view android-v0.1.0-alpha.1
+          gh release upload android-v0.1.0-alpha.1 SimpleReader-android-0.1.0-alpha.1.apk SHA256SUMS-android.txt --clobber
