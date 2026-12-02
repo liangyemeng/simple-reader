@@ -10,6 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,9 +25,33 @@ jobs:
       - run: npm run typecheck
       - run: npm run mobile:build
       - run: npx cap sync android
+      - name: Prepare sample book for device tests
+        run: |
+          node scripts/gen-sample-epub.mjs
+          mkdir -p android/app/src/androidTest/assets
+          cp scripts/sample.epub android/app/src/androidTest/assets/sample.epub
       - name: Build debug APK
         working-directory: android
         run: bash gradlew assembleDebug --no-daemon
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify app on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: cd android && bash gradlew connectedDebugAndroidTest --no-daemon
+      - name: Save test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: android/app/build/reports/androidTests/
       - name: Upload APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -35,5 +60,6 @@ jobs:
           sha256sum "$apk" | sed 's#android/app/build/outputs/apk/debug/##' > android/SHA256SUMS-android.txt
           cp "$apk" SimpleReader-android-0.1.0-alpha.1.apk
           sha256sum SimpleReader-android-0.1.0-alpha.1.apk > SHA256SUMS-android.txt
-          gh release create android-v0.1.0-alpha.1 --target "$GITHUB_SHA" --prerelease --title 'Android 0.1.0 Alpha 1' --notes 'Android 基础试用版，支持 EPUB 导入、阅读和本地书库。Debug 签名，尚未完成真机验收。' || gh release view android-v0.1.0-alpha.1
+          gh release create android-v0.1.0-alpha.1 --target "$GITHUB_SHA" --draft --prerelease --title 'Android 0.1.0 Alpha 1' --notes 'Android 基础试用版，支持 EPUB 导入、阅读和本地书库。已通过 Android 35 模拟器导入、阅读、进度和标注持久化测试。Debug 测试签名，尚未完成实体手机验收；卸载或清除应用数据会删除本地书库。' || gh release view android-v0.1.0-alpha.1
           gh release upload android-v0.1.0-alpha.1 SimpleReader-android-0.1.0-alpha.1.apk SHA256SUMS-android.txt --clobber
+          gh release edit android-v0.1.0-alpha.1 --draft=false
